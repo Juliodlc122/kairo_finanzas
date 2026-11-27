@@ -166,6 +166,22 @@ class DatabaseHelper {
     };
   }
 
+  Future<double> obtenerBalanceExtra(String mesActual) async {
+    final db = await database;
+    final res = await db.rawQuery('''
+      SELECT COALESCE(SUM(sobrante), 0) as extra
+      FROM (
+        SELECT SUM(CASE WHEN tipo = 'ingreso' THEN monto ELSE -monto END) as sobrante
+        FROM movimientos
+        WHERE SUBSTR(fecha, 1, 7) < ?
+        GROUP BY SUBSTR(fecha, 1, 7)
+      )
+      WHERE sobrante > 0
+    ''', [mesActual]);
+
+    return (res.first['extra'] as num).toDouble();
+  }
+
   Future<TotalesMap> obtenerGastosPorCategoria({String? mes}) async {
     final db = await database;
     final filtroMes = mes != null && mes.isNotEmpty;

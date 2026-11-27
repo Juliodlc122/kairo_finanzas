@@ -17,6 +17,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime _mesActual = DateTime(DateTime.now().year, DateTime.now().month);
   double _balance = 0;
+  double _balanceExtra = 0;
   double _ingresos = 0;
   double _gastos = 0;
   Map<String, double> _porCategoria = {};
@@ -55,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final mes = claveMes(_mesActual);
     final resumen = await DatabaseHelper.instance.obtenerResumen(mes: mes);
+    final extra = await DatabaseHelper.instance.obtenerBalanceExtra(mes);
     final categorias =
         await DatabaseHelper.instance.obtenerGastosPorCategoria(mes: mes);
     final recientes = await DatabaseHelper.instance.obtenerMovimientos(
@@ -65,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _balance = resumen['balance'] ?? 0;
+      _balanceExtra = extra;
       _ingresos = resumen['ingresos'] ?? 0;
       _gastos = resumen['gastos'] ?? 0;
       _porCategoria = categorias;
@@ -142,7 +145,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 18),
-
           GlassCard(
             padding: const EdgeInsets.all(22),
             borderRadius: 28,
@@ -186,12 +188,69 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0x16FFFFFF),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0x3338BDF8)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF38BDF8).withValues(alpha: 0.22),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.account_balance_wallet_rounded,
+                          color: Color(0xFF7DD3FC),
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Balance extra',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              'Sobrante de meses anteriores',
+                              style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        formatoMoneda(_balanceExtra),
+                        style: const TextStyle(
+                          color: Color(0xFF7DD3FC),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-
           const SizedBox(height: 18),
-
           GlassCard(
             padding: const EdgeInsets.all(18),
             child: Row(
@@ -247,7 +306,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
-
           const SizedBox(height: 22),
           Text(
             'Movimientos de $etiquetaMes',
@@ -258,7 +316,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 12),
-
           if (_recientes.isEmpty)
             const GlassCard(
               child: Center(
