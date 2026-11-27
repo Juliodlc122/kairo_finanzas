@@ -30,6 +30,7 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
   final _montoCtrl = TextEditingController();
   String _tipo = 'gasto';
   String _categoria = 'Comida';
+  String? _error;
 
   @override
   void initState() {
@@ -49,14 +50,23 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
     super.dispose();
   }
 
+  void _limpiarError() {
+    if (_error != null) {
+      setState(() => _error = null);
+    }
+  }
+
   Future<void> _guardar() async {
     final titulo = _tituloCtrl.text.trim();
     final monto = double.tryParse(_montoCtrl.text.replaceAll(',', '.')) ?? 0;
 
-    if (titulo.isEmpty || monto <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Completa el titulo y un monto valido')),
-      );
+    if (titulo.isEmpty) {
+      setState(() => _error = 'Escribe una descripción para el movimiento');
+      return;
+    }
+
+    if (monto <= 0) {
+      setState(() => _error = 'Ingresa un monto válido mayor a 0');
       return;
     }
 
@@ -152,12 +162,14 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
               const SizedBox(height: 14),
               TextField(
                 controller: _tituloCtrl,
+                onChanged: (_) => _limpiarError(),
                 style: const TextStyle(color: Colors.white),
-                decoration: _estiloInput('Descripcion (ej. Supermercado)'),
+                decoration: _estiloInput('Descripción (ej. Supermercado)'),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _montoCtrl,
+                onChanged: (_) => _limpiarError(),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 style: const TextStyle(color: Colors.white, fontSize: 18),
@@ -165,7 +177,7 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Categoria',
+                'Categoría',
                 style: TextStyle(color: Colors.white70, fontSize: 13),
               ),
               const SizedBox(height: 10),
@@ -217,6 +229,41 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
                   );
                 }).toList(),
               ),
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0x33FB7185),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFFB7185)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: Color(0xFFFB7185),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -287,8 +334,7 @@ class _BotonTipo extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: activo
-              ? Color.fromRGBO(
-                  colorActivo.red, colorActivo.green, colorActivo.blue, 0.25)
+              ? colorActivo.withValues(alpha: 0.25)
               : const Color(0x14FFFFFF),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
