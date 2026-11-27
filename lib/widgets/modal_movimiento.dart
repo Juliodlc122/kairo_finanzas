@@ -30,6 +30,7 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
   final _montoCtrl = TextEditingController();
   String _tipo = 'gasto';
   String _categoria = 'Comida';
+  late DateTime _fecha;
   String? _error;
 
   @override
@@ -40,6 +41,9 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
       _montoCtrl.text = widget.editar!.monto.toStringAsFixed(2);
       _tipo = widget.editar!.tipo;
       _categoria = widget.editar!.categoria;
+      _fecha = DateTime.tryParse(widget.editar!.fecha) ?? DateTime.now();
+    } else {
+      _fecha = DateTime.now();
     }
   }
 
@@ -56,17 +60,43 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
     }
   }
 
+  Future<void> _elegirFecha() async {
+    final elegida = await showDatePicker(
+      context: context,
+      initialDate: _fecha,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+      builder: (ctx, child) {
+        return Theme(
+          data: ThemeData.dark().copyWith(
+            colorScheme: const ColorScheme.dark(
+              primary: Color(0xFF38BDF8),
+              onPrimary: Color(0xFF041022),
+              surface: Color(0xFF0A1630),
+              onSurface: Colors.white,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (elegida != null) {
+      setState(() => _fecha = elegida);
+    }
+  }
+
   Future<void> _guardar() async {
     final titulo = _tituloCtrl.text.trim();
     final monto = double.tryParse(_montoCtrl.text.replaceAll(',', '.')) ?? 0;
 
     if (titulo.isEmpty) {
-      setState(() => _error = 'Escribe una descripción para el movimiento');
+      setState(() => _error = 'Escribe una descripcion para el movimiento');
       return;
     }
 
     if (monto <= 0) {
-      setState(() => _error = 'Ingresa un monto válido mayor a 0');
+      setState(() => _error = 'Ingresa un monto valido mayor a 0');
       return;
     }
 
@@ -76,7 +106,7 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
       monto: monto,
       tipo: _tipo,
       categoria: _categoria,
-      fecha: widget.editar?.fecha ?? DateTime.now().toIso8601String(),
+      fecha: _fecha.toIso8601String(),
     );
 
     if (widget.editar == null) {
@@ -85,6 +115,13 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
       await DatabaseHelper.instance.actualizarMovimiento(mov);
     }
 
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _eliminar() async {
+    if (widget.editar?.id != null) {
+      await DatabaseHelper.instance.eliminarMovimiento(widget.editar!.id!);
+    }
     if (mounted) Navigator.pop(context);
   }
 
@@ -121,17 +158,30 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
-                widget.editar == null
-                    ? 'Nuevo movimiento'
-                    : 'Editar movimiento',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    widget.editar == null
+                        ? 'Nuevo movimiento'
+                        : 'Editar movimiento',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (widget.editar != null)
+                    IconButton(
+                      onPressed: _eliminar,
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Color(0xFFFB7185),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
@@ -164,20 +214,57 @@ class _FormularioMovimientoState extends State<_FormularioMovimiento> {
                 controller: _tituloCtrl,
                 onChanged: (_) => _limpiarError(),
                 style: const TextStyle(color: Colors.white),
-                decoration: _estiloInput('Descripción (ej. Supermercado)'),
+                decoration: _estiloInput('Descripcion (ej. Supermercado)'),
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: _montoCtrl,
-                onChanged: (_) => _limpiarError(),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: Colors.white, fontSize: 18),
-                decoration: _estiloInput('Monto'),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _montoCtrl,
+                      onChanged: (_) => _limpiarError(),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      style: const TextStyle(color: Colors.white, fontSize: 18),
+                      decoration: _estiloInput('Monto'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: _elegirFecha,
+                    child: Container(
+                      height: 58,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: const Color(0x1AFFFFFF),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0x2EFFFFFF)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_month_rounded,
+                            color: Color(0xFF38BDF8),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            formatoFecha(_fecha.toIso8601String()),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               const Text(
-                'Categoría',
+                'Categoria',
                 style: TextStyle(color: Colors.white70, fontSize: 13),
               ),
               const SizedBox(height: 10),

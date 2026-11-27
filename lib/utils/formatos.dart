@@ -3,6 +3,21 @@ import 'package:intl/intl.dart';
 
 final _monedaFmt = NumberFormat('#,##0.00', 'en_US');
 
+const List<String> _nombresMes = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
 String formatoMoneda(double valor) {
   return '\$${_monedaFmt.format(valor)}';
 }
@@ -13,6 +28,15 @@ String formatoFecha(String iso) {
   final d = dt.day.toString().padLeft(2, '0');
   final m = dt.month.toString().padLeft(2, '0');
   return '$d/$m/${dt.year}';
+}
+
+String claveMes(DateTime fecha) {
+  final m = fecha.month.toString().padLeft(2, '0');
+  return '${fecha.year}-$m';
+}
+
+String nombreMesAnio(DateTime fecha) {
+  return '${_nombresMes[fecha.month - 1]} ${fecha.year}';
 }
 
 const List<String> categoriasGasto = [

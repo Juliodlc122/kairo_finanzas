@@ -32,8 +32,8 @@ class GlassCard extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color.fromRGBO(baseColor.red, baseColor.green, baseColor.blue, 0.16),
-                Color.fromRGBO(baseColor.red, baseColor.green, baseColor.blue, 0.05),
+                baseColor.withValues(alpha: 0.16),
+                baseColor.withValues(alpha: 0.05),
               ],
             ),
             border: Border.all(
@@ -55,7 +55,6 @@ class GlassCard extends StatelessWidget {
   }
 }
 
-// fondo oscuro con luces para que resalte el efecto cristal
 class LiquidBackground extends StatelessWidget {
   final Widget child;
 
@@ -131,8 +130,8 @@ class _OrbeLuz extends StatelessWidget {
         shape: BoxShape.circle,
         gradient: RadialGradient(
           colors: [
-            Color.fromRGBO(color.red, color.green, color.blue, opacidad),
-            Color.fromRGBO(color.red, color.green, color.blue, 0.0),
+            color.withValues(alpha: opacidad),
+            color.withValues(alpha: 0.0),
           ],
         ),
       ),

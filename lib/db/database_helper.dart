@@ -10,10 +10,22 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  // avisa a las pantallas cuando cambia la bd
   final ValueNotifier<int> cambios = ValueNotifier<int>(0);
+  final ValueNotifier<DateTime> mesSeleccionado = ValueNotifier<DateTime>(
+    DateTime(DateTime.now().year, DateTime.now().month),
+  );
 
   DatabaseHelper._init();
+
+  void cambiarMes(int delta) {
+    final actual = mesSeleccionado.value;
+    mesSeleccionado.value = DateTime(actual.year, actual.month + delta);
+  }
+
+  void irMesActual() {
+    final hoy = DateTime.now();
+    mesSeleccionado.value = DateTime(hoy.year, hoy.month);
+  }
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -57,7 +69,11 @@ class DatabaseHelper {
 
   Future<int> insertarMovimiento(Movimiento mov) async {
     final db = await database;
-    final id = await db.insert('movimientos', mov.toMap());
+    final id = await db.insert(
+      'movimientos',
+      mov.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
     cambios.value++;
     return id;
   }
@@ -88,11 +104,17 @@ class DatabaseHelper {
   Future<List<Movimiento>> obtenerMovimientos({
     String? tipo,
     String? busqueda,
+    String? mes,
     int? limite,
   }) async {
     final db = await database;
     final whereList = <String>[];
     final args = <dynamic>[];
+
+    if (mes != null && mes.isNotEmpty) {
+      whereList.add('fecha LIKE ?');
+      args.add('$mes%');
+    }
 
     if (tipo != null && tipo != 'todos') {
       whereList.add('tipo = ?');
@@ -116,13 +138,22 @@ class DatabaseHelper {
     return result.map((e) => Movimiento.fromMap(e)).toList();
   }
 
-  Future<TotalesMap> obtenerResumen() async {
+  Future<TotalesMap> obtenerResumen({String? mes}) async {
     final db = await database;
+    final filtroMes = mes != null && mes.isNotEmpty;
+
     final ingRes = await db.rawQuery(
-      "SELECT COALESCE(SUM(monto), 0) as total FROM movimientos WHERE tipo = 'ingreso'",
+      filtroMes
+          ? "SELECT COALESCE(SUM(monto), 0) as total FROM movimientos WHERE tipo = 'ingreso' AND fecha LIKE ?"
+          : "SELECT COALESCE(SUM(monto), 0) as total FROM movimientos WHERE tipo = 'ingreso'",
+      filtroMes ? ['$mes%'] : null,
     );
+
     final gasRes = await db.rawQuery(
-      "SELECT COALESCE(SUM(monto), 0) as total FROM movimientos WHERE tipo = 'gasto'",
+      filtroMes
+          ? "SELECT COALESCE(SUM(monto), 0) as total FROM movimientos WHERE tipo = 'gasto' AND fecha LIKE ?"
+          : "SELECT COALESCE(SUM(monto), 0) as total FROM movimientos WHERE tipo = 'gasto'",
+      filtroMes ? ['$mes%'] : null,
     );
 
     final ingresos = (ingRes.first['total'] as num).toDouble();
@@ -135,15 +166,28 @@ class DatabaseHelper {
     };
   }
 
-  Future<TotalesMap> obtenerGastosPorCategoria() async {
+  Future<TotalesMap> obtenerGastosPorCategoria({String? mes}) async {
     final db = await database;
-    final result = await db.rawQuery('''
-      SELECT categoria, SUM(monto) as total
-      FROM movimientos
-      WHERE tipo = 'gasto'
-      GROUP BY categoria
-      ORDER BY total DESC
-    ''');
+    final filtroMes = mes != null && mes.isNotEmpty;
+
+    final result = await db.rawQuery(
+      filtroMes
+          ? '''
+            SELECT categoria, SUM(monto) as total
+            FROM movimientos
+            WHERE tipo = 'gasto' AND fecha LIKE ?
+            GROUP BY categoria
+            ORDER BY total DESC
+          '''
+          : '''
+            SELECT categoria, SUM(monto) as total
+            FROM movimientos
+            WHERE tipo = 'gasto'
+            GROUP BY categoria
+            ORDER BY total DESC
+          ''',
+      filtroMes ? ['$mes%'] : null,
+    );
 
     final mapa = <String, double>{};
     for (final row in result) {
@@ -154,9 +198,25 @@ class DatabaseHelper {
 
   Future<int> insertarMeta(Meta meta) async {
     final db = await database;
-    final id = await db.insert('metas', meta.toMap());
+    final id = await db.insert(
+      'metas',
+      meta.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
     cambios.value++;
     return id;
+  }
+
+  Future<int> actualizarMeta(Meta meta) async {
+    final db = await database;
+    final res = await db.update(
+      'metas',
+      meta.toMap(),
+      where: 'id = ?',
+      whereArgs: [meta.id],
+    );
+    cambios.value++;
+    return res;
   }
 
   Future<List<Meta>> obtenerMetas() async {
@@ -172,7 +232,6 @@ class DatabaseHelper {
     return res;
   }
 
-  // transaccion para sumar a la meta y descontar del balance
   Future<void> abonarMeta(Meta meta, double monto, bool registrarGasto) async {
     final db = await database;
     await db.transaction((txn) async {

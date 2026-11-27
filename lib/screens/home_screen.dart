@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
 import '../models/movimiento.dart';
 import '../utils/formatos.dart';
+import '../widgets/confirmar_dialogo.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/grafico_dona.dart';
 import '../widgets/modal_movimiento.dart';
@@ -13,7 +14,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  DateTime _mesActual = DateTime(DateTime.now().year, DateTime.now().month);
   double _balance = 0;
   double _ingresos = 0;
   double _gastos = 0;
@@ -23,20 +25,42 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _cargarDatos();
     DatabaseHelper.instance.cambios.addListener(_cargarDatos);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     DatabaseHelper.instance.cambios.removeListener(_cargarDatos);
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final hoy = DateTime.now();
+      if (hoy.year != _mesActual.year || hoy.month != _mesActual.month) {
+        _mesActual = DateTime(hoy.year, hoy.month);
+        DatabaseHelper.instance.irMesActual();
+        _cargarDatos();
+      }
+    }
+  }
+
   Future<void> _cargarDatos() async {
-    final resumen = await DatabaseHelper.instance.obtenerResumen();
-    final categorias = await DatabaseHelper.instance.obtenerGastosPorCategoria();
-    final recientes = await DatabaseHelper.instance.obtenerMovimientos(limite: 5);
+    final hoy = DateTime.now();
+    _mesActual = DateTime(hoy.year, hoy.month);
+
+    final mes = claveMes(_mesActual);
+    final resumen = await DatabaseHelper.instance.obtenerResumen(mes: mes);
+    final categorias =
+        await DatabaseHelper.instance.obtenerGastosPorCategoria(mes: mes);
+    final recientes = await DatabaseHelper.instance.obtenerMovimientos(
+      mes: mes,
+      limite: 8,
+    );
 
     if (!mounted) return;
     setState(() {
@@ -48,8 +72,39 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<void> _eliminar(
+    Movimiento mov, {
+    bool pedirConfirmacion = true,
+  }) async {
+    if (mov.id == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (pedirConfirmacion) {
+      final ok = await confirmarEliminacion(
+        context,
+        titulo: 'Eliminar movimiento',
+        mensaje:
+            '¿Seguro que deseas eliminar "${mov.titulo}" (${formatoMoneda(mov.monto)})?',
+      );
+      if (!ok) return;
+    }
+
+    if (mounted) {
+      setState(() => _recientes.removeWhere((e) => e.id == mov.id));
+    }
+    await DatabaseHelper.instance.eliminarMovimiento(mov.id!);
+
+    mostrarSnackDeshacer(
+      messenger,
+      mensaje: 'Eliminado: ${mov.titulo}',
+      onDeshacer: () => DatabaseHelper.instance.insertarMovimiento(mov),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final etiquetaMes = nombreMesAnio(_mesActual);
+
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -58,10 +113,10 @@ class _HomeScreenState extends State<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Kairo',
                     style: TextStyle(
                       fontSize: 28,
@@ -71,8 +126,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   Text(
-                    'Resumen financiero',
-                    style: TextStyle(color: Colors.white60, fontSize: 13),
+                    'Resumen · $etiquetaMes',
+                    style: const TextStyle(color: Colors.white60, fontSize: 13),
                   ),
                 ],
               ),
@@ -86,9 +141,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
-          // tarjeta principal de balance
           GlassCard(
             padding: const EdgeInsets.all(22),
             borderRadius: 28,
@@ -96,9 +150,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Balance disponible',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                Text(
+                  'Balance de $etiquetaMes',
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -138,7 +192,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 18),
 
-          // grafico de gastos por categoria
           GlassCard(
             padding: const EdgeInsets.all(18),
             child: Row(
@@ -148,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: _porCategoria.isEmpty
                       ? const Text(
-                          'Registra gastos para ver tu distribucion por categoria.',
+                          'Sin gastos en este mes. Registra uno para ver el grafico.',
                           style: TextStyle(color: Colors.white60, fontSize: 13),
                         )
                       : Column(
@@ -196,9 +249,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
 
           const SizedBox(height: 22),
-          const Text(
-            'Movimientos recientes',
-            style: TextStyle(
+          Text(
+            'Movimientos de $etiquetaMes',
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 17,
               fontWeight: FontWeight.w700,
@@ -212,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Text(
-                    'Aun no hay movimientos registrados',
+                    'Aun no hay movimientos en este mes',
                     style: TextStyle(color: Colors.white60),
                   ),
                 ),
@@ -223,68 +276,100 @@ class _HomeScreenState extends State<HomeScreen> {
               final esIngreso = mov.tipo == 'ingreso';
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: GestureDetector(
-                  onTap: () => mostrarModalMovimiento(context, editar: mov),
-                  child: GlassCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
+                child: Dismissible(
+                  key: ValueKey('home_${mov.id}'),
+                  direction: DismissDirection.endToStart,
+                  confirmDismiss: (_) => confirmarEliminacion(
+                    context,
+                    titulo: 'Eliminar movimiento',
+                    mensaje:
+                        '¿Seguro que deseas eliminar "${mov.titulo}" (${formatoMoneda(mov.monto)})?',
+                  ),
+                  onDismissed: (_) => _eliminar(mov, pedirConfirmacion: false),
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    decoration: BoxDecoration(
+                      color: const Color(0x66FB7185),
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                    borderRadius: 20,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: Color.fromRGBO(
-                              colorCategoria(mov.categoria).red,
-                              colorCategoria(mov.categoria).green,
-                              colorCategoria(mov.categoria).blue,
-                              0.22,
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                  child: GestureDetector(
+                    onTap: () => mostrarModalMovimiento(context, editar: mov),
+                    child: GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      borderRadius: 20,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: colorCategoria(mov.categoria)
+                                  .withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                            borderRadius: BorderRadius.circular(14),
+                            child: Icon(
+                              iconoCategoria(mov.categoria),
+                              color: colorCategoria(mov.categoria),
+                              size: 20,
+                            ),
                           ),
-                          child: Icon(
-                            iconoCategoria(mov.categoria),
-                            color: colorCategoria(mov.categoria),
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                mov.titulo,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  mov.titulo,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                              Text(
-                                '${mov.categoria} · ${formatoFecha(mov.fecha)}',
-                                style: const TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 12,
+                                Text(
+                                  '${mov.categoria} · ${formatoFecha(mov.fecha)}',
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                  ),
                                 ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${esIngreso ? '+' : '-'}${formatoMoneda(mov.monto)}',
+                            style: TextStyle(
+                              color: esIngreso
+                                  ? const Color(0xFF34D399)
+                                  : const Color(0xFFFB7185),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: () => _eliminar(mov),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.delete_outline_rounded,
+                                color: Colors.white54,
+                                size: 19,
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                        Text(
-                          '${esIngreso ? '+' : '-'}${formatoMoneda(mov.monto)}',
-                          style: TextStyle(
-                            color: esIngreso
-                                ? const Color(0xFF34D399)
-                                : const Color(0xFFFB7185),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -323,7 +408,7 @@ class _MiniDato extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: Color.fromRGBO(color.red, color.green, color.blue, 0.22),
+              color: color.withValues(alpha: 0.22),
               shape: BoxShape.circle,
             ),
             child: Icon(icono, color: color, size: 16),
